@@ -8,14 +8,18 @@
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
 button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;margin-bottom:10px}p{margin:8px 0}canvas{max-height:45dvh}body.wide p{display:block}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　04</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　05</small></header>
 <p>只限停車測試 · 無危險預警，請勿用於駕駛</p>
 <label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
 <label style="display:block;margin-top:8px">標準模式門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。極速加 6 個百分點，分區加 4 個百分點。</small>
 <nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
 <section><div><b id="fps">—</b>分析 FPS</div><div><b id="ms">—</b>每格分析 ms</div><div><b id="num">—</b>本格目標</div></section></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
-<button hidden id="retry">重載頁面再試</button><output aria-live="polite">等候啟動</output>
+<aside id="fault" role="alert" style="color:#ffd088;overflow-wrap:anywhere"></aside>
+<button hidden id="retry">重試目前模型</button>
+<details id="manual"><summary>YOLO 下載失敗？從手機載入</summary>
+先用 Safari <a style="color:#68edce" href="https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx?download=true" target="_blank" rel="noopener noreferrer">下載原裝模型</a>，再選擇下載項目中嘅 model.onnx。只在本機核對及讀取。
+<input id="local" type="file" style="display:block;width:100%;margin:12px 0;font-size:16px"></details><output aria-live="polite">等候啟動</output>
 <small>實線為今格識別，虛線代表分析時距上次識別不超過 0.35 秒，畫面停頓時標記亦會停留。百分比為模型分數。編號可能因遮擋而改變。</small>
 <footer>可切換模型。YOLOv10n 另從 Hugging Face 載入，運算可能較慢，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
 <script>
@@ -78,7 +82,45 @@ async function scan(net,w,h,m,valid){
 let active=false,token=0,side='environment',loading,busy=false,stamp=0,n=0,prev=-1
 choose(mode)
 const engine=$('#engine'),sense=$('#sense')
-let yoload
+let yoload,localData
+const fault=$('#fault')
+async function validModel(b){
+ if(!b||b.byteLength!==9386116)return false
+ let hash=await crypto.subtle.digest('SHA-256',b)
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')==='a77dd863933f184a19e84361c64b788228a7c7dacc2c78939239a96ad3efca3b'
+}
+$('#local').onchange=async e=>{
+ let f=e.target.files[0];if(!f)return
+ e.target.value=''
+ try{
+ if(f.size!==9386116)throw Error('請選擇完整嘅 model.onnx')
+ let data=await f.arrayBuffer()
+ if(!await validModel(data))throw Error('檔案版本不符')
+ localData=data;engine.value='y';stop('本機模型已核對，請按開啟鏡頭');fault.textContent='';$('#manual').open=false
+ }catch(e){fault.textContent=e.message}
+}
+async function downloadModel(url,attempt){
+ const ctrl=new AbortController()
+ let timer
+ function pulse(n){
+ clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),18000)
+ stage='2/3 第 '+attempt+' 次下載 · '+(n/1e6).toFixed(1)+' / 9.4 MB'
+ }
+ pulse(0)
+ try{
+ let r=await fetch(url,{signal:ctrl.signal,cache:'no-store',credentials:'omit'})
+ if(!r.ok)throw Error('HTTP '+r.status)
+ if(!r.body?.getReader)return await r.arrayBuffer()
+ let reader=r.body.getReader(),b=new Uint8Array(9386116),n=0
+ while(true){
+ let {done,value}=await reader.read();if(done)break
+ if(n+value.length>b.length){ctrl.abort();throw Error('模型長度不符')}
+ b.set(value,n);n+=value.length;pulse(n)
+ }
+ if(n!==b.length)throw Error('下載未完成')
+ return b.buffer
+ }finally{clearTimeout(timer)}
+}
 function threshold(base){return Math.max(.15,base+(Number(sense.value)-42)/100)}
 sense.oninput=()=>{$('#level').textContent=sense.value+'%';choose(mode)}
 engine.onchange=()=>{let was=active;stop('已切換模型');if(was)start()}
@@ -89,10 +131,19 @@ async function yload(){
  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/'
  stage='2/3 下載 YOLOv10n · 9.4 MB'
  const url='https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx'
- let cache,data
- try{cache=await caches.open('mg-y10-v1');data=await (await cache.match(url))?.arrayBuffer()}catch{}
- if(!data){let r=await fetch(url);if(!r.ok)throw Error('模型 HTTP '+r.status);data=await r.arrayBuffer()}
- if(data.byteLength!==9386116||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('')!=='a77dd863933f184a19e84361c64b788228a7c7dacc2c78939239a96ad3efca3b') {if(cache)await cache.delete(url);throw Error('模型版本不符')}
+ let cache,data=localData
+ try{cache=await limit(caches.open('mg-y10-v1'),1200,'快取');if(!data)data=await limit(cache.match(url).then(r=>r?.arrayBuffer()),1800,'讀取快取')}catch{}
+ if(!await validModel(data)){
+ if(cache)cache.delete(url).catch(()=>{})
+ for(let i=1;i<=2;i++){
+ try{
+ data=await downloadModel(url+(i===1?'':'?download=true'),i)
+ if(!await validModel(data))throw Error('模型版本不符')
+ break
+ }catch(e){if(i===2)throw Error('Y2 · '+(e.name==='AbortError'?'下載停頓':e.message))}
+ }
+ }
+ localData=data
  if(cache)cache.put(url,new Response(data)).catch(()=>{})
  stage='3/3 啟動 YOLO · WebAssembly'
  const session=await ort.InferenceSession.create(new Uint8Array(data),{executionProviders:['wasm']})
@@ -165,7 +216,7 @@ function stop(msg='已停止'){
  for(let id of ['fps','ms','num'])$('#'+id).textContent='—'
 }
 async function start(){
- let key=++token;active=true;go.textContent='停止鏡頭';out.textContent='等候鏡頭授權…'
+ fault.textContent='';let key=++token;active=true;go.textContent='停止鏡頭';out.textContent='等候鏡頭授權…'
  try{
  if(!navigator.mediaDevices?.getUserMedia)throw Error('請用 Safari 開啟 HTTPS 網址')
  if(key!==token)return
@@ -180,7 +231,15 @@ async function start(){
  function show(){if(key===token)out.textContent='只顯示鏡頭 · '+stage+' · '+Math.floor((Date.now()-begin)/1000)+' 秒'}
  let timer=setInterval(show,500)
  try{
- net=engine.value==="y"?await (yoload??=limit(yload(),90000,"YOLO").catch(e=>{yoload=null;throw e})):await (loading??=limit(load(),105000,'AI 啟動').catch(e=>{loading=null;throw e}))
+ if(engine.value==='y'){
+ try{net=await (yoload??=limit(yload(),90000,'YOLO').catch(e=>{yoload=null;throw e}))}
+ catch(err){
+ if(key!==token)return
+ fault.textContent='YOLO 失敗 · '+stage+' · '+err.message+'。已改選 COCO-SSD。'
+ engine.value='ssd';$('#manual').open=true
+ }
+ }
+ if(!net)net=await (loading??=limit(load(),105000,'AI 啟動').catch(e=>{loading=null;throw e}))
  }catch(e){
  if(key===token){out.textContent='只顯示鏡頭 · '+stage+' 失敗 · '+e.message+(engine.value==='y'?' · 可切回 COCO-SSD':'');$('#retry').hidden=false}
  return
@@ -219,7 +278,7 @@ async function start(){
  frame()
  }catch(e){if(key===token)stop('未能啟動 · '+e.message)}
 }
-$('#retry').onclick=()=>location.reload()
+$('#retry').onclick=()=>{stop();start()}
 go.onclick=()=>active?stop():start()
 flip.onclick=()=>{let was=active;side=side==='user'?'environment':'user';flip.textContent=side==='user'?'轉後置':'轉前置';stop('已切換');if(was)start()}
 $('#full').onclick=async function(){
