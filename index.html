@@ -10,7 +10,7 @@ button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;m
 #road{display:block}#seek{width:100%}select{font-size:16px;border-radius:8px;padding:7px}#clip{max-width:100%}body{padding-bottom:70px}
 @media(orientation:landscape) and (max-height:560px){body.wide{display:grid;grid-template-columns:2fr 1fr;gap:5px;max-width:100vw}body.wide main{grid-column:1;grid-row:1/14}body.wide canvas{max-height:76dvh}body.wide nav{margin:0}body.wide button{min-width:55px;padding:8px 3px;font-size:14px}body.wide small,body.wide details{display:none}body.wide p{font-size:13px}body.wide section{padding:4px}body.wide output{margin:0}}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　08</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　09</small></header>
 <p>只限靜止測試 · 回放提示只供模擬，請勿用於駕駛</p>
 <label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
 <label style="display:block;margin-top:8px">識別門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。三個模式共用門檻。</small>
@@ -197,10 +197,9 @@ async function yload(){
  stage='1/3 載入 ONNX'
  let gpu=false,why="瀏覽器未提供 WebGPU"
  try{gpu=!!(await navigator.gpu?.requestAdapter());if(navigator.gpu&&!gpu)why="未取得 GPU 裝置"}catch(e){why="裝置查詢失敗 "+e.name}
- if(!window.ort&&gpu)try{await library('onnxruntime-web@1.17.3/dist/ort.webgpu.min.js')}catch{gpu=false;why="GPU 程式載入失敗"}
- if(!window.ort)await library('onnxruntime-web@1.17.3/dist/ort.min.js')
+ if(!window.ort)await library('onnxruntime-web@1.22.0/dist/ort.webgpu.min.js')
  ort.env.wasm.numThreads=1
- ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/'
+ ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.22.0/dist/'
  stage='2/3 下載 YOLOv10n · 9.4 MB'
  const url='https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx'
  let cache,data=localData
@@ -217,15 +216,15 @@ async function yload(){
  }
  localData=data
  if(cache)cache.put(url,new Response(data)).catch(()=>{})
- stage='3/3 啟動 YOLO · WebAssembly'
+ stage='3/3 啟動 YOLO · '+(gpu?'WebGPU 試算':'WASM')
  let session,backend='WASM'
  const create=ep=>limit(ort.InferenceSession.create(new Uint8Array(data),{executionProviders:[ep]}),120000,'YOLO 運算引擎')
  if(gpu)try{
  session=await create('webgpu')
  await session.run({images:new ort.Tensor('float32',new Float32Array(3*640*640),[1,3,640,640])})
- backend='WebGPU 請求成功'
- }catch(e){why="GPU 初始化或試算失敗 "+String(e.message||e).slice(0,90);try{await session?.release()}catch{}session=null}
- if(!session){session=await create('wasm');backend+=' · '+why}
+ backend='WebGPU 試算完成'
+ }catch(e){why="GPU 初始化或試算失敗 "+String(e.message||e).slice(0,180);try{await session?.release()}catch{}session=null}
+ if(!session){stage='3/3 啟動 YOLO · WASM';session=await create('wasm');backend+=' · '+why}
  const pad=document.createElement('canvas'),ctx=pad.getContext('2d',{willReadFrequently:true}),N=640*640,input=new Float32Array(3*N)
  pad.width=pad.height=640;let layout=""
  return {backend,detect:async (src,max,min)=>{
