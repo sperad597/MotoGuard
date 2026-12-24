@@ -8,7 +8,7 @@
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
 button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;margin-bottom:10px}p{margin:8px 0}canvas{max-height:45dvh}body.wide p{display:block}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　05</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　06</small></header>
 <p>只限停車測試 · 無危險預警，請勿用於駕駛</p>
 <label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
 <label style="display:block;margin-top:8px">標準模式門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。極速加 6 個百分點，分區加 4 個百分點。</small>
@@ -103,14 +103,14 @@ async function downloadModel(url,attempt){
  const ctrl=new AbortController()
  let timer
  function pulse(n){
- clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),18000)
- stage='2/3 第 '+attempt+' 次下載 · '+(n/1e6).toFixed(1)+' / 9.4 MB'
+ clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),45000)
+ stage='2/3 第 '+attempt+' 次下載 · '+(n/1e6).toFixed(1)+' / 9.4 MB · '+Math.floor(n*100/9386116)+'%'
  }
  pulse(0)
  try{
  let r=await fetch(url,{signal:ctrl.signal,cache:'no-store',credentials:'omit'})
  if(!r.ok)throw Error('HTTP '+r.status)
- if(!r.body?.getReader)return await r.arrayBuffer()
+ if(!r.body?.getReader){clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),300000);return await r.arrayBuffer()}
  let reader=r.body.getReader(),b=new Uint8Array(9386116),n=0
  while(true){
  let {done,value}=await reader.read();if(done)break
@@ -146,7 +146,7 @@ async function yload(){
  localData=data
  if(cache)cache.put(url,new Response(data)).catch(()=>{})
  stage='3/3 啟動 YOLO · WebAssembly'
- const session=await ort.InferenceSession.create(new Uint8Array(data),{executionProviders:['wasm']})
+ const session=await limit(ort.InferenceSession.create(new Uint8Array(data),{executionProviders:['wasm']}),120000,'YOLO 運算引擎')
  const pad=document.createElement('canvas'),ctx=pad.getContext('2d',{willReadFrequently:true}),N=640*640,input=new Float32Array(3*N)
  pad.width=pad.height=640
  return {detect:async (src,max,min)=>{
@@ -232,7 +232,7 @@ async function start(){
  let timer=setInterval(show,500)
  try{
  if(engine.value==='y'){
- try{net=await (yoload??=limit(yload(),90000,'YOLO').catch(e=>{yoload=null;throw e}))}
+ try{net=await (yoload??=yload().catch(e=>{yoload=null;throw e}))}
  catch(err){
  if(key!==token)return
  fault.textContent='YOLO 失敗 · '+stage+' · '+err.message+'。已改選 COCO-SSD。'
