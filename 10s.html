@@ -2,22 +2,22 @@
 <html lang="zh-HK"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; connect-src https://storage.googleapis.com https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co; media-src blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; worker-src blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; connect-src https://storage.googleapis.com https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co; media-src blob: mediastream:">
 <title>MotoGuard · 鏡頭實驗室</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
 button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;margin-bottom:10px}p{margin:8px 0}canvas{max-height:45dvh}body.wide p{display:block}[hidden]{display:none!important}section{gap:3px;padding:10px 2px;font-size:13px}section b{font-size:19px}
 #road{display:block}#seek{width:100%}select{font-size:16px;border-radius:8px;padding:7px}#clip{max-width:100%}body{padding-bottom:70px}
 @media(orientation:landscape) and (max-height:560px){body.wide{display:grid;grid-template-columns:2fr 1fr;gap:5px;max-width:100vw}body.wide main{grid-column:1;grid-row:1/14}body.wide canvas{max-height:76dvh}body.wide nav{margin:0}body.wide button{min-width:55px;padding:8px 3px;font-size:14px}body.wide small,body.wide details{display:none}body.wide p{font-size:13px}body.wide section{padding:4px}body.wide output{margin:0}}
-</style>
-<header><strong>Moto<i>Guard</i></strong><small>10s 專用　13</small></header>
+figure.live{overflow:hidden}figure.live video{position:static;opacity:1;width:100%;height:auto;max-height:45dvh;object-fit:contain}figure.live canvas{max-height:26dvh}body.wide figure.live video{max-height:60dvh}#snap{font-size:14px;color:#ffcf81;padding:5px}body{overflow-wrap:anywhere}</style>
+<header><strong>Moto<i>Guard</i></strong><small>10s 分開預覽　14</small></header>
 <p>只限靜止測試 · 回放提示只供模擬，請勿用於駕駛</p>
 <small id="route"></small>
 <select hidden id="engine"><option value="y">YOLOv10s</option></select>
 <label style="display:block;margin-top:8px">識別門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。三個模式共用門檻。</small>
 <div>數碼變焦 <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select> <button id="videoBtn">本機影片回放</button><label hidden id="slice"><input type="checkbox" id="demo">原示範直片只分析中間道路</label><input hidden id="clip" type="file" accept="video/*"></div>
-<nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
-<div id="running" style="padding:8px;text-align:center;color:#67edcd">YOLOv10s · 等候分析</div><section><div><b id="fps">—</b>AI FPS</div><div><b id="ms">—</b>AI ms</div><div><b id="num">—</b>上次 AI 目標</div><div><b id="draw">—</b>更新 FPS</div></section><span id="road"></span><small id="events" style="display:block;white-space:pre-line"></small><input hidden type="range" id="seek" min="0" step=".05" value="0" aria-label="回放進度"></main>
+<nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><div id="snap" hidden></div><canvas width="640" height="360"></canvas><canvas hidden id="result"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
+<div id="running" style="padding:8px;text-align:center;color:#67edcd">YOLOv10s · 等候分析</div><section><div><b id="fps">—</b>AI FPS</div><div><b id="ms">—</b>AI ms</div><div><b id="num">—</b>上次 AI 目標</div><div><b id="draw">—</b><span id="rateLabel">預覽 FPS</span></div></section><span id="road"></span><small id="events" style="display:block;white-space:pre-line"></small><input hidden type="range" id="seek" min="0" step=".05" value="0" aria-label="回放進度"></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="pause" hidden>暫停</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
 <aside id="fault" role="alert" style="color:#ffd088;overflow-wrap:anywhere"></aside><a hidden id="freshWasm" style="color:#67edcd" href="./10s.html">重開 10s 專頁（會停止鏡頭）</a>
 <button hidden id="retry">重試目前模型</button>
@@ -205,14 +205,25 @@ async function downloadModel(url,attempt){
 function threshold(base){return Math.max(.15,base+(Number(sense.value)-42)/100)}
 sense.oninput=()=>{$('#level').textContent=sense.value+'%';choose(mode)}
 engine.onchange=()=>{let was=active;stop('已切換模型',true);if(was)start()}
+function workerMain(){
+ let session
+ self.onmessage=async e=>{
+ try{
+ if(e.data.model){
+ const dist='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/'
+ importScripts(dist+'ort.min.js')
+ ort.env.wasm.numThreads=1;ort.env.wasm.wasmPaths=dist
+ session=await ort.InferenceSession.create(new Uint8Array(e.data.model),{executionProviders:['wasm']})
+ self.postMessage('ready')
+ }else{
+ const r=await session.run({images:new ort.Tensor('float32',e.data.input,[1,3,640,640])})
+ self.postMessage(r.output0.data)
+ }
+ }catch(err){self.postMessage({error:String(err.message||err)})}
+ }
+}
 async function yload(){
- stage='1/3 載入 ONNX'
- let gpu=false,why="瀏覽器未提供 WebGPU"
- if(!tryGPU)why="已跳過 GPU";else try{gpu=!!(await limit(Promise.resolve(navigator.gpu?.requestAdapter()),3500,"GPU 查詢"));if(navigator.gpu&&!gpu)why="未取得 GPU 裝置"}catch(e){why="裝置查詢失敗 "+e.name}
- const dist='onnxruntime-web@'+(tryGPU?'1.22.0':'1.17.3')+'/dist/'
- if(!window.ort)await library(dist+(tryGPU?'ort.webgpu.min.js':'ort.min.js'))
- ort.env.wasm.numThreads=1
- ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/'+dist
+ stage='1/3 準備背景分析'
  stage='2/3 下載 '+modelName+' · '+(modelBytes/1e6).toFixed(1)+' MB'
  const url='https://huggingface.co/onnx-community/'+modelName.toLowerCase()+'/resolve/main/onnx/model.onnx'
  let cache,data=localData
@@ -229,22 +240,23 @@ async function yload(){
  }
  localData=data
  if(cache)cache.put(url,new Response(data)).catch(()=>{})
- stage='3/3 啟動 YOLO · '+(gpu?'WebGPU 載入引擎（上限 25 秒）':'WASM')
- let session,backend='WASM'
- const create=async ep=>{
- if(initStarted)throw Error('請重新開頁再試')
- initStarted=true
- let job=ort.InferenceSession.create(new Uint8Array(data),{executionProviders:[ep]})
- try{return await limit(job,ep==='webgpu'?25000:60000,ep+' 引擎')}
- catch(err){job.then(s=>s.release()).catch(()=>{});throw err}
+ stage='3/3 背景啟動 YOLO'
+ const backend='WASM · 背景分析'
+ const urlJS=URL.createObjectURL(new Blob(['('+workerMain.toString()+')()'],{type:'text/javascript'}))
+ let worker
+ try{worker=new Worker(urlJS)}finally{URL.revokeObjectURL(urlJS)}
+ let dead=false
+ function call(payload,ms){
+ return new Promise((ok,no)=>{
+ if(dead)return no(Error('請重新開頁'))
+ const fail=msg=>{clearTimeout(timer);worker.terminate();dead=true;no(Error(msg))}
+ const timer=setTimeout(()=>fail('背景分析逾時'),ms)
+ worker.onerror=e=>fail(e.message||'背景程式錯誤')
+ worker.onmessage=e=>{clearTimeout(timer);if(e.data.error)fail(e.data.error);else ok(e.data)}
+ worker.postMessage(payload)
+ })
  }
- if(gpu)try{
- session=await create('webgpu')
- stage='3/3 WebGPU 首次試算（上限 12 秒）'
- await limit(session.run({images:new ort.Tensor('float32',new Float32Array(3*640*640),[1,3,640,640])}),12000,'WebGPU 首次試算')
- backend='WebGPU 試算完成'
- }catch(e){why="GPU 初始化或試算失敗 "+String(e.message||e).slice(0,180);const failed=session;if(failed)Promise.resolve().then(()=>failed.release()).catch(()=>{});session=null;throw Error(why)}
- if(!gpu){stage='3/3 啟動 YOLO · WASM';session=await create('wasm');backend+=' · '+why}
+ await call({model:data},90000)
  const pad=document.createElement('canvas'),ctx=pad.getContext('2d',{willReadFrequently:true}),N=640*640,input=new Float32Array(3*N)
  pad.width=pad.height=640;let layout=""
  return {backend,detect:async (src,max,min)=>{
@@ -256,8 +268,8 @@ async function yload(){
  let i=(j+y)*640+x,end=i+w
  for(;i<end;i++,k+=4){input[i]=d[k]/255;input[N+i]=d[k+1]/255;input[N*2+i]=d[k+2]/255}
  }
- let r=await limit(session.run({images:new ort.Tensor('float32',input,[1,3,640,640])}),15000,'分析')
- return decode(r.output0.data,x,y,w,h,scale,max,min)
+ let r=await call({input},15000)
+ return decode(r,x,y,w,h,scale,max,min)
  }}
 }
 function decode(d,x,y,w,h,scale,max,min){
@@ -314,6 +326,7 @@ async function load(){
 }
 function stop(msg='已停止',keep=false){
  $('#running').textContent='YOLOv10s · 未分析'
+ $('figure').classList.remove('live');$('#snap').hidden=true;$('#result').hidden=true
  v.pause();v.onended=null;v.removeAttribute('src')
  resetEvents();if(clip&&!keep){URL.revokeObjectURL(clip);clip=''}
  $('#slice').hidden=true;flip.hidden=!!clip;$('#pause').hidden=seek.hidden=true;road.textContent='';$('#draw').textContent='—';updates=0;lastAI=-1;gray=null
@@ -339,7 +352,7 @@ async function start(){
  if(clip)v.pause()
  $('#hint').hidden=true
  c.style.display='none';v.style.cssText='position:static;opacity:1;width:100%;height:auto;max-height:55dvh'
- let begin=Date.now(),net
+ $('#rateLabel').textContent=clip?'結果 FPS':'預覽 FPS';let begin=Date.now(),net
  function show(){if(key===token)out.textContent='只顯示鏡頭 · '+stage+' · '+Math.floor((Date.now()-begin)/1000)+' 秒'}
  let timer=setInterval(show,500)
  try{
@@ -350,6 +363,16 @@ async function start(){
  }finally{clearInterval(timer)}
  if(key!==token)return
  v.removeAttribute('style');c.style.display=''
+ if(!clip){
+ let started=performance.now(),frames=0
+ function measure(now){
+ if(key!==token)return
+ frames++
+ if(now-started>=1000){$('#draw').textContent=(frames*1000/(now-started)).toFixed(1);frames=0;started=now}
+ v.requestVideoFrameCallback(measure)
+ }
+ if(v.requestVideoFrameCallback)v.requestVideoFrameCallback(measure)
+ $('figure').classList.add('live');$('#snap').hidden=false;$('#snap').textContent='上方即時預覽 · 等候首張分析相片';c.style.display='none'}
  if(clip){$('#pause').hidden=seek.hidden=false;$('#pause').textContent='暫停';v.playbackRate=.5;await v.play();if(key!==token)return}else v.playbackRate=1
  out.textContent=(clip?'回放 0.5× · ':(side==='environment'?'後置':'前置')+'鏡頭 · ')+(engine.value==='y'?modelName+' / '+net.backend:'COCO-SSD / '+tf.getBackend());stamp=performance.now()
  async function frame(){
@@ -360,6 +383,7 @@ async function start(){
  prev=v.currentTime;let w=v.videoWidth,h=v.videoHeight,top=0
  if(clip&&$("#demo").checked){top=Math.round(h*436/910);h=Math.round(h*256/910)}
  if(c.width!==w||c.height!==h){c.width=w;c.height=h;tracks=[]}
+ if(!clip)v.style.transform='none'
  g.drawImage(v,w*(1-1/zoom)/2,top+h*(1-1/zoom)/2,w/zoom,h/zoom,0,0,w,h)
  let time=v.currentTime*1000,skip=mode==='fast'&&lastAI>=0&&time>lastAI&&time-lastAI<350&&tracks.length&&tracks.some(a=>!a.old)
  if(mode==='fast')inter(w,h,skip)
@@ -372,7 +396,7 @@ async function start(){
  updates++
  if(clip)replayInfo(w,h,time)
  let tick=performance.now()
- if(tick-stamp>=1000){$('#fps').textContent=(1000*n/(tick-stamp)).toFixed(1);$("#draw").textContent=(1000*updates/(tick-stamp)).toFixed(1);stamp=tick;n=0;updates=0}
+ if(tick-stamp>=1000){$('#fps').textContent=(1000*n/(tick-stamp)).toFixed(1);if(clip)$("#draw").textContent=(1000*updates/(tick-stamp)).toFixed(1);stamp=tick;n=0;updates=0}
  let used=[],f=Math.max(16,Math.round(w*.03))
  for(let a of tracks){
  let [x,y,W,H]=a.bbox
@@ -383,6 +407,11 @@ async function start(){
  Y=[Y,Y-f-10,y+H+f+9,Y-2*f-20].find(fits)
  if(Y===undefined)continue
  used.push([X,Y,L]);g.fillRect(X,Y-f-8,L,f+8);g.fillStyle='#07161b';g.fillText(label,X+6,Y-5)
+ }
+ if(!clip){
+ const snap=$('#result')
+ snap.hidden=false;snap.width=w;snap.height=h;snap.getContext('2d').drawImage(c,0,0)
+ $('#snap').textContent='上方原鏡頭 · 下方分析相片 '+zoom+'×（產生時延遲 '+Math.round(v.currentTime*1000-time)+' ms）'
  }
  }catch(e){if(key===token)stop('分析中斷 · '+e.message)}finally{busy=false}
  }
