@@ -10,22 +10,22 @@ button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;m
 #road{display:block}#seek{width:100%}select{font-size:16px;border-radius:8px;padding:7px}#clip{max-width:100%}body{padding-bottom:70px}
 @media(orientation:landscape) and (max-height:560px){body.wide{display:grid;grid-template-columns:2fr 1fr;gap:5px;max-width:100vw}body.wide main{grid-column:1;grid-row:1/14}body.wide canvas{max-height:76dvh}body.wide nav{margin:0}body.wide button{min-width:55px;padding:8px 3px;font-size:14px}body.wide small,body.wide details{display:none}body.wide p{font-size:13px}body.wide section{padding:4px}body.wide output{margin:0}}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　11</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　12</small></header>
 <p>只限靜止測試 · 回放提示只供模擬，請勿用於駕駛</p>
-<small id="route"></small><div style="margin:8px 0 14px"><a style="color:#67edcd" href="?run=cpu&v=11">直接用 WASM</a>　<a style="color:#67edcd" href="?run=gpu&v=11">試用 WebGPU</a><small>切換會重新開頁並停止鏡頭</small></div>
+<small id="route"></small><div style="margin:8px 0 14px"><a style="color:#67edcd" href="?run=cpu&v=12">10n 快版</a>　<a style="color:#67edcd" href="?run=s&v=12">10s 大模型</a>　<a style="color:#67edcd" href="?run=gpu&v=12">10n GPU</a><small>切換會重新開頁並停止鏡頭</small></div>
 <label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
 <label style="display:block;margin-top:8px">識別門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。三個模式共用門檻。</small>
 <div>數碼變焦 <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select> <button id="videoBtn">本機影片回放</button><label hidden id="slice"><input type="checkbox" id="demo">原示範直片只分析中間道路</label><input hidden id="clip" type="file" accept="video/*"></div>
 <nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
 <section><div><b id="fps">—</b>AI FPS</div><div><b id="ms">—</b>AI ms</div><div><b id="num">—</b>上次 AI 目標</div><div><b id="draw">—</b>更新 FPS</div></section><span id="road"></span><small id="events" style="display:block;white-space:pre-line"></small><input hidden type="range" id="seek" min="0" step=".05" value="0" aria-label="回放進度"></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="pause" hidden>暫停</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
-<aside id="fault" role="alert" style="color:#ffd088;overflow-wrap:anywhere"></aside><a hidden id="freshWasm" style="color:#67edcd" href="?run=cpu&v=11">重新開頁用 YOLO / WASM（會停止鏡頭）</a>
+<aside id="fault" role="alert" style="color:#ffd088;overflow-wrap:anywhere"></aside><a hidden id="freshWasm" style="color:#67edcd" href="?run=cpu&v=12">重新開頁用 YOLO / WASM（會停止鏡頭）</a>
 <button hidden id="retry">重試目前模型</button>
 <details id="manual"><summary>備用選項 · 從手機載入 YOLO</summary>
 先用 Safari <a style="color:#68edce" href="https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx?download=true" target="_blank" rel="noopener noreferrer">下載原裝模型</a>，再選擇下載項目中嘅 model.onnx。只在本機核對及讀取。
 <input id="local" type="file" style="display:block;width:100%;margin:12px 0;font-size:16px"></details><output aria-live="polite">等候啟動</output>
 <small>實線為模型結果，虛線為舊位置或追蹤估計。類別綜合最近五次同類車輛判斷。回放梯形只係固定參考區，無車道偵測。框放大亦可能源自鏡頭移動，唔代表碰撞。未觸發唔代表安全。</small>
-<footer>可切換模型。YOLOv10n 另從 Hugging Face 載入，運算可能較慢，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
+<footer>可切換模型。YOLOv10n / 10s 另從 Hugging Face 載入，運算可能較慢，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
 <script>
 const $=s=>document.querySelector(s),v=$('video'),c=$('canvas'),g=c.getContext('2d'),go=$('#go'),flip=$('#flip'),out=$('output')
 const names={car:'汽車',truck:'貨車',bus:'巴士',person:'行人',motorcycle:'電單車',bicycle:'單車'}
@@ -153,23 +153,28 @@ let active=false,token=0,side='environment',loading,busy=false,stamp=0,n=0,prev=
 choose(mode)
 const engine=$('#engine'),sense=$('#sense')
 const route=new URLSearchParams(location.search).get('run'),tryGPU=route==='gpu'
-$('#route').textContent=tryGPU?'YOLO · WebGPU 測試，啟動失敗會轉 COCO-SSD':'YOLO · WASM 直啟，跳過 GPU'
-if(tryGPU||route==='cpu'){engine.value='y';sense.value='30';$('#level').textContent='30%'}
+const large=route==='s',modelBytes=large?29187904:9386116,modelHash=large?'e2df1b4f5190e1ab4b7305181b2a80eb84ed7cc36d11aee0318781e91b0ad0b8':'a77dd863933f184a19e84361c64b788228a7c7dacc2c78939239a96ad3efca3b',modelName=large?'YOLOv10s':'YOLOv10n'
+if(large){
+ $('#engine option[value="y"]').textContent='YOLOv10s 測試'
+ const link=$('#manual a');link.href=link.href.replace('yolov10n','yolov10s')
+}
+$('#route').textContent=large?'10s · 29.2 MB · 建議影片回放，可能較慢或誤認':tryGPU?'YOLO · WebGPU 測試，啟動失敗會轉 COCO-SSD':'YOLO · WASM 直啟，跳過 GPU'
+if(large||tryGPU||route==='cpu'){engine.value='y';sense.value='30';$('#level').textContent='30%'}
 let yoload,localData,initStarted=false
 function getYolo(){
  return yoload??=yload().catch(e=>{if(!initStarted)yoload=null;throw e})
 }
 const fault=$('#fault')
 async function validModel(b){
- if(!b||b.byteLength!==9386116)return false
+ if(!b||b.byteLength!==modelBytes)return false
  let hash=await crypto.subtle.digest('SHA-256',b)
- return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')==='a77dd863933f184a19e84361c64b788228a7c7dacc2c78939239a96ad3efca3b'
+ return Array.from(new Uint8Array(hash),n=>n.toString(16).padStart(2,'0')).join('')===modelHash
 }
 $('#local').onchange=async e=>{
  let f=e.target.files[0];if(!f)return
  e.target.value=''
  try{
- if(f.size!==9386116)throw Error('請選擇完整嘅 model.onnx')
+ if(f.size!==modelBytes)throw Error('請選擇完整嘅 model.onnx')
  let data=await f.arrayBuffer()
  if(!await validModel(data))throw Error('檔案版本不符')
  localData=data;engine.value='y';stop('本機模型已核對，請按開啟鏡頭');fault.textContent='';$('#manual').open=false
@@ -180,14 +185,14 @@ async function downloadModel(url,attempt){
  let timer
  function pulse(n){
  clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),45000)
- stage='2/3 第 '+attempt+' 次下載 · '+(n/1e6).toFixed(1)+' / 9.4 MB · '+Math.floor(n*100/9386116)+'%'
+ stage='2/3 第 '+attempt+' 次下載 · '+(n/1e6).toFixed(1)+' / '+(modelBytes/1e6).toFixed(1)+' MB · '+Math.floor(n*100/modelBytes)+'%'
  }
  pulse(0)
  try{
  let r=await fetch(url,{signal:ctrl.signal,cache:'no-store',credentials:'omit'})
  if(!r.ok)throw Error('HTTP '+r.status)
  if(!r.body?.getReader){clearTimeout(timer);timer=setTimeout(()=>ctrl.abort(),300000);return await r.arrayBuffer()}
- let reader=r.body.getReader(),b=new Uint8Array(9386116),n=0
+ let reader=r.body.getReader(),b=new Uint8Array(modelBytes),n=0
  while(true){
  let {done,value}=await reader.read();if(done)break
  if(n+value.length>b.length){ctrl.abort();throw Error('模型長度不符')}
@@ -208,8 +213,8 @@ async function yload(){
  if(!window.ort)await library(dist+(tryGPU?'ort.webgpu.min.js':'ort.min.js'))
  ort.env.wasm.numThreads=1
  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/'+dist
- stage='2/3 下載 YOLOv10n · 9.4 MB'
- const url='https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx'
+ stage='2/3 下載 '+modelName+' · '+(modelBytes/1e6).toFixed(1)+' MB'
+ const url='https://huggingface.co/onnx-community/'+modelName.toLowerCase()+'/resolve/main/onnx/model.onnx'
  let cache,data=localData
  try{cache=await limit(caches.open('mg-y10-v1'),1200,'快取');if(!data)data=await limit(cache.match(url).then(r=>r?.arrayBuffer()),1800,'讀取快取')}catch{}
  if(!await validModel(data)){
@@ -353,7 +358,7 @@ async function start(){
  if(key!==token)return
  v.removeAttribute('style');c.style.display=''
  if(clip){$('#pause').hidden=seek.hidden=false;$('#pause').textContent='暫停';v.playbackRate=.5;await v.play();if(key!==token)return}else v.playbackRate=1
- out.textContent=(clip?'回放 0.5× · ':(side==='environment'?'後置':'前置')+'鏡頭 · ')+(engine.value==='y'?'YOLOv10n / '+net.backend:'COCO-SSD / '+tf.getBackend());stamp=performance.now()
+ out.textContent=(clip?'回放 0.5× · ':(side==='environment'?'後置':'前置')+'鏡頭 · ')+(engine.value==='y'?modelName+' / '+net.backend:'COCO-SSD / '+tf.getBackend());stamp=performance.now()
  async function frame(){
  if(key!==token)return
  if(!busy&&v.readyState>=2&&v.videoWidth&&prev!==v.currentTime){
