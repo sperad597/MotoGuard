@@ -6,15 +6,16 @@
 <title>MotoGuard · 鏡頭實驗室</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
+button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;margin-bottom:10px}p{margin:8px 0}canvas{max-height:45dvh}body.wide p{display:block}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　02</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　03</small></header>
 <p>只限停車測試 · 無危險預警，請勿用於駕駛</p>
-<main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
-<section><div><b id="fps">—</b>分析 FPS</div><div><b id="ms">—</b>推論 ms</div><div><b id="num">—</b>本格目標</div></section></main>
+<nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
+<section><div><b id="fps">—</b>分析 FPS</div><div><b id="ms">—</b>每格分析 ms</div><div><b id="num">—</b>本格目標</div></section></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
 <button hidden id="retry">重載頁面再試</button><output aria-live="polite">等候啟動</output>
 <small>實線為今格識別，虛線代表分析時距上次識別不超過 0.35 秒，畫面停頓時標記亦會停留。百分比為模型分數。編號可能因遮擋而改變。</small>
-<footer>支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
+<footer>三種模式共用同一模型，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
 <script>
 const $=s=>document.querySelector(s),v=$('video'),c=$('canvas'),g=c.getContext('2d'),go=$('#go'),flip=$('#flip'),out=$('output')
 const names={car:'汽車',truck:'貨車',bus:'巴士',person:'行人',motorcycle:'電單車',bicycle:'單車'}
@@ -34,7 +35,46 @@ function update(rows,t){
  tracks=fresh.concat(pool.filter(a=>!fresh.some(b=>overlap(a.bbox,b.bbox)>.45)).map(a=>({...a,old:true})))
  return fresh.length
 }
+let mode='normal',revision=0
+const tile=document.createElement('canvas'),tg=tile.getContext('2d')
+const modes={detail:'全畫面加四區放大，較慢，可能重複或誤認。',normal:'全畫面分析，沿用 02 設定。',fast:'縮小輸入並限制目標數，細小物件可能漏認。'}
+function choose(m){
+ mode=m;revision++;tracks=[];uid=0;stamp=performance.now();n=0;prev=-1
+ for(let id in modes)$('#'+id).setAttribute('aria-pressed',String(id===m))
+ $('#desc').textContent=modes[m]
+ for(let id of ['fps','ms','num'])$('#'+id).textContent='—'
+}
+for(let m in modes)$('#'+m).onclick=()=>choose(m)
+async function scan(net,w,h,m,valid){
+ if(m==='normal')return net.detect(c,20,.42)
+ function crop(x,y,W,H,size){
+ tile.width=Math.round(W*size/Math.max(W,H));tile.height=Math.round(H*size/Math.max(W,H))
+ tg.drawImage(c,x,y,W,H,0,0,tile.width,tile.height)
+ return ([a,b,d,e])=>[x+a*W/tile.width,y+b*H/tile.height,d*W/tile.width,e*H/tile.height]
+ }
+ if(m==='fast'){
+ let map=crop(0,0,w,h,Math.min(384,Math.max(w,h)))
+ return (await net.detect(tile,8,.48)).map(r=>({...r,bbox:map(r.bbox)}))
+ }
+ let all=await net.detect(c,20,.42)
+ for(let x of [0,.4*w])for(let y of [0,.4*h]){
+ if(!valid())return []
+ let map=crop(x,y,.6*w,.6*h,512)
+ for(let r of await net.detect(tile,12,.46)){
+ let [a,b,d,e]=r.bbox
+ if((x&&a<2)||(y&&b<2)||(!x&&a+d>tile.width-2)||(!y&&b+e>tile.height-2))continue
+ all.push({...r,bbox:map(r.bbox)})
+ }
+
+ }
+ let kept=[]
+ for(let a of all.filter(r=>names[r.class]).sort((a,b)=>b.score-a.score)){
+ if(!kept.some(b=>overlap(a.bbox,b.bbox)>.52||(a.class===b.class&&overlap(a.bbox,b.bbox)>.35)))kept.push(a)
+ }
+ return kept
+}
 let active=false,token=0,side='environment',loading,busy=false,stamp=0,n=0,prev=-1
+choose(mode)
 function script(url){return new Promise((ok,no)=>{let a=document.createElement('script');a.onload=ok;a.onerror=()=>no(Error('程式下載失敗'));a.src=url;document.head.append(a)})}
 let stage='',netReady
 function limit(p,ms,label){
@@ -114,17 +154,21 @@ async function start(){
  prev=v.currentTime;let w=v.videoWidth,h=v.videoHeight
  if(c.width!==w||c.height!==h){c.width=w;c.height=h;tracks=[]}
  g.drawImage(v,0,0,w,h)
- let t=performance.now(),rows=await net.detect(c,20,.42),now=performance.now()
+ let rev=revision,t=performance.now(),rows=await scan(net,w,h,mode,()=>key===token&&revision===rev),now=performance.now()
+ if(key===token&&rev!==revision){requestAnimationFrame(frame);return}
  if(key!==token)return
  $('#num').textContent=update(rows,now);$('#ms').textContent=Math.round(now-t)
  n++;if(now-stamp>=1000){$('#fps').textContent=(1000*n/(now-stamp)).toFixed(1);stamp=now;n=0}
- let f=Math.max(17,Math.round(w*.034))
+ let used=[],f=Math.max(16,Math.round(w*.03))
  for(let a of tracks){
  let [x,y,W,H]=a.bbox
  let label='#'+a.id+' '+names[a.class]+(a.old?' 上次位置':' '+Math.round(a.score*100)+'%')
  g.strokeStyle=g.fillStyle=a.old?'#ffcf81':'#68edce';g.lineWidth=f*.11;g.setLineDash(a.old?[f*.32,f*.2]:[]);g.strokeRect(x,y,W,H)
  g.font='bold '+f+'px sans-serif';let L=g.measureText(label).width+14,X=Math.max(0,Math.min(w-L,x)),Y=Math.max(f+8,y)
- g.fillRect(X,Y-f-8,L,f+8);g.fillStyle='#07161b';g.fillText(label,X+6,Y-5)
+ let fits=z=>z>=f+8&&z<=h&&!used.some(([u,v,l])=>X<u+l&&X+L>u&&Math.abs(z-v)<f+9)
+ Y=[Y,Y-f-10,y+H+f+9,Y-2*f-20].find(fits)
+ if(Y===undefined)continue
+ used.push([X,Y,L]);g.fillRect(X,Y-f-8,L,f+8);g.fillStyle='#07161b';g.fillText(label,X+6,Y-5)
  }
  }catch(e){if(key===token)stop('分析中斷 · '+e.message)}finally{busy=false}
  }
