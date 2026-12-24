@@ -2,19 +2,19 @@
 <html lang="zh-HK"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; connect-src https://storage.googleapis.com; media-src blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; connect-src https://storage.googleapis.com; media-src blob: mediastream:">
 <title>MotoGuard · 鏡頭實驗室</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　01</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　02</small></header>
 <p>只限停車測試 · 無危險預警，請勿用於駕駛</p>
 <main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
 <section><div><b id="fps">—</b>分析 FPS</div><div><b id="ms">—</b>推論 ms</div><div><b id="num">—</b>本格目標</div></section></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
-<output aria-live="polite">等候啟動</output>
+<button hidden id="retry">重載頁面再試</button><output aria-live="polite">等候啟動</output>
 <small>實線為今格識別，虛線代表分析時距上次識別不超過 0.35 秒，畫面停頓時標記亦會停留。百分比為模型分數。編號可能因遮擋而改變。</small>
-<footer>支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
+<footer>支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
 <script>
 const $=s=>document.querySelector(s),v=$('video'),c=$('canvas'),g=c.getContext('2d'),go=$('#go'),flip=$('#flip'),out=$('output')
 const names={car:'汽車',truck:'貨車',bus:'巴士',person:'行人',motorcycle:'電單車',bicycle:'單車'}
@@ -36,28 +36,76 @@ function update(rows,t){
 }
 let active=false,token=0,side='environment',loading,busy=false,stamp=0,n=0,prev=-1
 function script(url){return new Promise((ok,no)=>{let a=document.createElement('script');a.onload=ok;a.onerror=()=>no(Error('程式下載失敗'));a.src=url;document.head.append(a)})}
+let stage='',netReady
+function limit(p,ms,label){
+ let id
+ return Promise.race([p,new Promise((_,reject)=>{id=setTimeout(()=>reject(Error(label+'逾時')),ms)})]).finally(()=>clearTimeout(id))
+}
+async function library(path){
+ try{await limit(script('https://cdn.jsdelivr.net/npm/'+path),10000,'主站')}
+ catch{stage='切換下載站';await limit(script('https://unpkg.com/'+path),15000,'後備站')}
+}
 async function load(){
- if(!window.tf)await script('https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.22.0/dist/tf.min.js')
- if(!window.cocoSsd)await script('https://cdn.jsdelivr.net/npm/@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js')
- await tf.ready();return cocoSsd.load({base:'lite_mobilenet_v2'})
+ stage='1/3 載入運算程式'
+ if(!window.tf)await library('@tensorflow/tfjs@4.22.0/dist/tf.min.js')
+ if(!window.cocoSsd)await library('@tensorflow-models/coco-ssd@2.2.3/dist/coco-ssd.min.js')
+ await limit(tf.ready(),15000,'運算初始化')
+ stage='2/3 讀取模型清單'
+ const base='https://storage.googleapis.com/tfjs-models/savedmodel/ssdlite_mobilenet_v2/'
+ let cache,done=0
+ try{cache=await limit(caches.open('mg-ssd-v1'),1500,'快取')}catch{}
+ async function get(name,size){
+ let url=base+name
+ if(cache)try{let r=await cache.match(url);if(r){let b=await r.arrayBuffer();if(b.byteLength===size)return b}}catch{}
+ let ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000)
+ try{
+ let r=await fetch(url,{signal:ctrl.signal})
+ if(!r.ok)throw Error('HTTP '+r.status)
+ let b=await r.arrayBuffer()
+ if(b.byteLength!==size)throw Error('模型檔案不完整')
+ if(cache)cache.put(url,new Response(b)).catch(()=>{})
+ return b
+ }finally{clearTimeout(timer)}
+ }
+ let meta=JSON.parse(new TextDecoder().decode(await get('model.json',527315)))
+ let m=meta.weightsManifest[0],w=new Uint8Array(18034528)
+ stage='2/3 模型 0/5'
+ await Promise.all(m.paths.map(async(name,i)=>{
+ let data=await get(name,i===4?1257312:4194304)
+ w.set(new Uint8Array(data),4194304*i);stage='2/3 模型 '+(++done)+'/5'
+ }))
+ stage='3/3 啟動辨識'
+ return cocoSsd.load({modelUrl:tf.io.fromMemory({modelTopology:meta.modelTopology,weightSpecs:m.weights,weightData:w.buffer})})
 }
 function stop(msg='已停止'){
- token++;active=false;v.srcObject?.getTracks().forEach(a=>a.stop());v.srcObject=null;tracks=[];uid=0;prev=-1;n=0
+ v.removeAttribute('style');c.style.display='';$('#retry').hidden=true;token++;active=false;v.srcObject?.getTracks().forEach(a=>a.stop());v.srcObject=null;tracks=[];uid=0;prev=-1;n=0
  c.width=640;c.height=360;$('#hint').hidden=false;go.textContent='開啟'+(side==='environment'?'後':'前')+'置鏡頭';out.textContent=msg
  for(let id of ['fps','ms','num'])$('#'+id).textContent='—'
 }
 async function start(){
- let key=++token;active=true;go.textContent='停止鏡頭';out.textContent='載入模型中…'
+ let key=++token;active=true;go.textContent='停止鏡頭';out.textContent='等候鏡頭授權…'
  try{
  if(!navigator.mediaDevices?.getUserMedia)throw Error('請用 Safari 開啟 HTTPS 網址')
- const net=await (loading??=load().catch(e=>{loading=null;throw e}))
  if(key!==token)return
  out.textContent='等候鏡頭授權…'
  let stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{exact:side},width:{ideal:1280},height:{ideal:720}},audio:false})
  if(key!==token){stream.getTracks().forEach(t=>t.stop());return}
  v.srcObject=stream;stream.getVideoTracks()[0].onended=()=>{if(key===token)stop('鏡頭中斷')}
  await v.play();if(key!==token)return
- $('#hint').hidden=true;out.textContent=(side==='environment'?'後置':'前置')+'鏡頭 · '+tf.getBackend();stamp=performance.now()
+ $('#hint').hidden=true
+ c.style.display='none';v.style.cssText='position:static;opacity:1;width:100%;height:auto;max-height:55dvh'
+ let begin=Date.now(),net
+ function show(){if(key===token)out.textContent='只顯示鏡頭 · '+stage+' · '+Math.floor((Date.now()-begin)/1000)+' 秒'}
+ let timer=setInterval(show,500)
+ try{
+ net=await (loading??=limit(load(),105000,'AI 啟動').catch(e=>{loading=null;throw e}))
+ }catch(e){
+ if(key===token){out.textContent='只顯示鏡頭 · '+stage+' 失敗 · '+e.message;$('#retry').hidden=false}
+ return
+ }finally{clearInterval(timer)}
+ if(key!==token)return
+ v.removeAttribute('style');c.style.display=''
+ out.textContent=(side==='environment'?'後置':'前置')+'鏡頭 · '+tf.getBackend();stamp=performance.now()
  async function frame(){
  if(key!==token)return
  if(!busy&&v.readyState>=2&&v.videoWidth&&prev!==v.currentTime){
@@ -85,6 +133,7 @@ async function start(){
  frame()
  }catch(e){if(key===token)stop('未能啟動 · '+e.message)}
 }
+$('#retry').onclick=()=>location.reload()
 go.onclick=()=>active?stop():start()
 flip.onclick=()=>{let was=active;side=side==='user'?'environment':'user';flip.textContent=side==='user'?'轉後置':'轉前置';stop('已切換');if(was)start()}
 $('#full').onclick=async function(){
