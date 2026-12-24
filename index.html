@@ -10,17 +10,17 @@ button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;m
 #road{display:block}#seek{width:100%}select{font-size:16px;border-radius:8px;padding:7px}#clip{max-width:100%}body{padding-bottom:70px}
 @media(orientation:landscape) and (max-height:560px){body.wide{display:grid;grid-template-columns:2fr 1fr;gap:5px;max-width:100vw}body.wide main{grid-column:1;grid-row:1/14}body.wide canvas{max-height:76dvh}body.wide nav{margin:0}body.wide button{min-width:55px;padding:8px 3px;font-size:14px}body.wide small,body.wide details{display:none}body.wide p{font-size:13px}body.wide section{padding:4px}body.wide output{margin:0}}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　07</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　08</small></header>
 <p>只限靜止測試 · 回放提示只供模擬，請勿用於駕駛</p>
 <label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
-<label style="display:block;margin-top:8px">標準模式門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。極速加 6 個百分點，分區加 4 個百分點。</small>
+<label style="display:block;margin-top:8px">識別門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。三個模式共用門檻。</small>
 <div>數碼變焦 <select id="zoom"><option value="1">1×</option><option value="2">2×</option><option value="3">3×</option></select> <button id="videoBtn">本機影片回放</button><label hidden id="slice"><input type="checkbox" id="demo">原示範直片只分析中間道路</label><input hidden id="clip" type="file" accept="video/*"></div>
 <nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
-<section><div><b id="fps">—</b>AI FPS</div><div><b id="ms">—</b>AI ms</div><div><b id="num">—</b>上次 AI 目標</div><div><b id="draw">—</b>更新 FPS</div></section><span id="road"></span><input hidden type="range" id="seek" min="0" step=".05" value="0" aria-label="回放進度"></main>
+<section><div><b id="fps">—</b>AI FPS</div><div><b id="ms">—</b>AI ms</div><div><b id="num">—</b>上次 AI 目標</div><div><b id="draw">—</b>更新 FPS</div></section><span id="road"></span><small id="events" style="display:block;white-space:pre-line"></small><input hidden type="range" id="seek" min="0" step=".05" value="0" aria-label="回放進度"></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="pause" hidden>暫停</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
 <aside id="fault" role="alert" style="color:#ffd088;overflow-wrap:anywhere"></aside>
 <button hidden id="retry">重試目前模型</button>
-<details id="manual"><summary>YOLO 下載失敗？從手機載入</summary>
+<details id="manual"><summary>備用選項 · 從手機載入 YOLO</summary>
 先用 Safari <a style="color:#68edce" href="https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx?download=true" target="_blank" rel="noopener noreferrer">下載原裝模型</a>，再選擇下載項目中嘅 model.onnx。只在本機核對及讀取。
 <input id="local" type="file" style="display:block;width:100%;margin:12px 0;font-size:16px"></details><output aria-live="polite">等候啟動</output>
 <small>實線為模型結果，虛線為舊位置或追蹤估計。類別綜合最近五次同類車輛判斷。回放梯形只係固定參考區，無車道偵測。框放大亦可能源自鏡頭移動，唔代表碰撞。未觸發唔代表安全。</small>
@@ -58,13 +58,27 @@ function eventFor(a){
  let [first,...rest]=a.hist,last=rest.at(-1),mid=rest[Math.floor((rest.length-1)/2)]
  if(last[0]-first[0]<350||!center(last[2],last[3]))return ''
  if(last[1]>first[1]*1.22&&mid[1]>first[1]&&last[1]>mid[1])return '框持續變大'
- if(!center(first[2],first[3])&&Math.abs(last[2]-first[2])>.09)return '移入中央區'
+ if(first[3]>.38&&!center(first[2],first[3])&&Math.abs(first[2]-.5)>Math.abs(mid[2]-.5)&&Math.abs(mid[2]-.5)>Math.abs(last[2]-.5)&&Math.abs(last[2]-first[2])>.09)return '移入中央區'
  return ''
 }
-function replayInfo(w,h){
+let events=[],recent=new Map()
+function resetEvents(){events=[];recent.clear();$('#events').textContent='';road.textContent=''}
+function replayInfo(w,h,at){
  g.save();g.beginPath();g.moveTo(.38*w,.38*h);g.lineTo(.12*w,h);g.lineTo(.88*w,h);g.lineTo(.62*w,.38*h);g.closePath();g.fillStyle='#42ebce14';g.fill();g.setLineDash([8,8]);g.strokeStyle='#92c9fb';g.lineWidth=2;g.stroke();g.restore()
+ for(const obj of tracks){
+ let kind=eventFor(obj)
+ if(!kind)continue
+ let key=obj.id+kind,t=obj.hist.at(-1),p=obj.hist[0],dt=(t[0]-p[0])/1000
+ if(at-(recent.get(key)??-Infinity)>1500){
+ let desc=kind==='框持續變大'?'疑似接近 · 框線性尺寸 +'+Math.round(100*(t[1]/p[1]-1))+'%':(p[2]<.5?'左':'右')+'側移入中央 · 疑似切入'
+ events.unshift((at/1000).toFixed(2)+' 秒 #'+obj.id+' '+names[obj.class]+' '+desc+'（'+dt.toFixed(2)+' 秒）')
+ events.length=Math.min(events.length,5)
+ $('#events').textContent='最近模擬記錄（最多五項）\n'+events.join('\n')
+ }
+ recent.set(key,at)
+ }
  let a=tracks.find(eventFor)
- road.textContent='回放 '+v.currentTime.toFixed(1)+' 秒 · '+(a?'模擬 #'+a.id+' '+eventFor(a):'固定中央區 · 未觸發模擬條件')
+ road.textContent='回放 '+(at/1000).toFixed(1)+' 秒 · '+(a?'模擬 #'+a.id+' '+eventFor(a):'固定中央區 · 未觸發模擬條件')
  road.style.color=a?'#ffba6e':'#aac0cb'
  if(Number.isFinite(v.duration)){seek.max=v.duration;seek.value=v.currentTime}
 }
@@ -95,8 +109,9 @@ function inter(w,h,skip){
 }
 let mode='normal',revision=0
 const tile=document.createElement('canvas'),tg=tile.getContext('2d')
-const modes={detail:'全畫面加四區放大，較慢，可能重複或誤認。',normal:'全畫面分析，每格執行模型。',fast:'交替做 AI 分析同局部追蹤，可能漏認。'}
+const modes={detail:'全畫面加分區放大（直幅或橫幅長圖分兩區，其他分四區），較慢，可能重複或誤認。',normal:'全畫面分析，每格執行模型。',fast:'交替做 AI 分析同局部追蹤，可能漏認。'}
 function choose(m){
+ resetEvents();$('#draw').textContent='—'
  lastAI=-1;gray=null;updates=0;mode=m;revision++;tracks=[];uid=0;stamp=performance.now();n=0;prev=-1
  for(let id in modes)$('#'+id).setAttribute('aria-pressed',String(id===m))
  $('#desc').textContent=modes[m]
@@ -111,16 +126,18 @@ async function scan(net,w,h,m,valid){
  return ([a,b,d,e])=>[x+a*W/tile.width,y+b*H/tile.height,d*W/tile.width,e*H/tile.height]
  }
  if(m==='fast'){
+ if(net.backend)return net.detect(c,20,threshold(.42))
  let map=crop(0,0,w,h,Math.min(384,Math.max(w,h)))
- return (await net.detect(tile,8,threshold(.48))).map(r=>({...r,bbox:map(r.bbox)}))
+ return (await net.detect(tile,8,threshold(.42))).map(r=>({...r,bbox:map(r.bbox)}))
  }
  let all=await net.detect(c,20,threshold(.42))
- for(let x of [0,.4*w])for(let y of [0,.4*h]){
+ const W=h>w*1.35?w:.6*w,H=w>h*1.35?h:.6*h
+ for(let x of W===w?[0]:[0,w-W])for(let y of H===h?[0]:[0,h-H]){
  if(!valid())return []
- let map=crop(x,y,.6*w,.6*h,512)
- for(let r of await net.detect(tile,12,threshold(.46))){
+ let map=crop(x,y,W,H,640)
+ for(let r of await net.detect(tile,12,threshold(.42))){
  let [a,b,d,e]=r.bbox
- if((x&&a<2)||(y&&b<2)||(!x&&a+d>tile.width-2)||(!y&&b+e>tile.height-2))continue
+ if((x&&a<2)||(y&&b<2)||(W<w&&!x&&a+d>tile.width-2)||(H<h&&!y&&b+e>tile.height-2))continue
  all.push({...r,bbox:map(r.bbox)})
  }
 
@@ -178,9 +195,9 @@ sense.oninput=()=>{$('#level').textContent=sense.value+'%';choose(mode)}
 engine.onchange=()=>{let was=active;stop('已切換模型',true);if(was)start()}
 async function yload(){
  stage='1/3 載入 ONNX'
- let gpu=false
- try{gpu=!!(await navigator.gpu?.requestAdapter())}catch{}
- if(!window.ort&&gpu)try{await library('onnxruntime-web@1.17.3/dist/ort.webgpu.min.js')}catch{gpu=false}
+ let gpu=false,why="瀏覽器未提供 WebGPU"
+ try{gpu=!!(await navigator.gpu?.requestAdapter());if(navigator.gpu&&!gpu)why="未取得 GPU 裝置"}catch(e){why="裝置查詢失敗 "+e.name}
+ if(!window.ort&&gpu)try{await library('onnxruntime-web@1.17.3/dist/ort.webgpu.min.js')}catch{gpu=false;why="GPU 程式載入失敗"}
  if(!window.ort)await library('onnxruntime-web@1.17.3/dist/ort.min.js')
  ort.env.wasm.numThreads=1
  ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/'
@@ -207,15 +224,19 @@ async function yload(){
  session=await create('webgpu')
  await session.run({images:new ort.Tensor('float32',new Float32Array(3*640*640),[1,3,640,640])})
  backend='WebGPU 請求成功'
- }catch{try{await session?.release()}catch{}session=null}
- if(!session)session=await create('wasm')
+ }catch(e){why="GPU 初始化或試算失敗 "+String(e.message||e).slice(0,90);try{await session?.release()}catch{}session=null}
+ if(!session){session=await create('wasm');backend+=' · '+why}
  const pad=document.createElement('canvas'),ctx=pad.getContext('2d',{willReadFrequently:true}),N=640*640,input=new Float32Array(3*N)
- pad.width=pad.height=640
+ pad.width=pad.height=640;let layout=""
  return {backend,detect:async (src,max,min)=>{
  const scale=640/Math.max(src.width,src.height),w=Math.round(src.width*scale),h=Math.round(src.height*scale),x=Math.floor((640-w)/2),y=Math.floor((640-h)/2)
- ctx.fillStyle='#727272';ctx.fillRect(0,0,640,640);ctx.drawImage(src,x,y,w,h)
- const d=ctx.getImageData(0,0,640,640).data
- for(let i=0;i<N;i++){input[i]=d[i*4]/255;input[N+i]=d[i*4+1]/255;input[N*2+i]=d[i*4+2]/255}
+ if(layout!==w+'x'+h){input.fill(114/255);layout=w+'x'+h}
+ ctx.drawImage(src,x,y,w,h)
+ const d=ctx.getImageData(x,y,w,h).data
+ for(let j=0,k=0;j<h;j++){
+ let i=(j+y)*640+x,end=i+w
+ for(;i<end;i++,k+=4){input[i]=d[k]/255;input[N+i]=d[k+1]/255;input[N*2+i]=d[k+2]/255}
+ }
  let r=await session.run({images:new ort.Tensor('float32',input,[1,3,640,640])})
  return decode(r.output0.data,x,y,w,h,scale,max,min)
  }}
@@ -274,7 +295,7 @@ async function load(){
 }
 function stop(msg='已停止',keep=false){
  v.pause();v.onended=null;v.removeAttribute('src')
- if(clip&&!keep){URL.revokeObjectURL(clip);clip=''}
+ resetEvents();if(clip&&!keep){URL.revokeObjectURL(clip);clip=''}
  $('#slice').hidden=true;flip.hidden=!!clip;$('#pause').hidden=seek.hidden=true;road.textContent='';$('#draw').textContent='—';updates=0;lastAI=-1;gray=null
  v.removeAttribute('style');c.style.display='';$('#retry').hidden=true;token++;active=false;v.srcObject?.getTracks().forEach(a=>a.stop());v.srcObject=null;v.load();tracks=[];uid=0;prev=-1;n=0
  c.width=640;c.height=360;$('#hint').hidden=false;go.textContent=clip?'重新回放':'開啟'+(side==='environment'?'後':'前')+'置鏡頭';out.textContent=msg
@@ -337,7 +358,7 @@ async function start(){
  $('#num').textContent=update(rows,time);$('#ms').textContent=Math.round(now-t)
  lastAI=time;n++}
  updates++
- if(clip)replayInfo(w,h)
+ if(clip)replayInfo(w,h,time)
  let tick=performance.now()
  if(tick-stamp>=1000){$('#fps').textContent=(1000*n/(tick-stamp)).toFixed(1);$("#draw").textContent=(1000*updates/(tick-stamp)).toFixed(1);stamp=tick;n=0;updates=0}
  let used=[],f=Math.max(16,Math.round(w*.03))
