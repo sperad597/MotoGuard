@@ -2,20 +2,22 @@
 <html lang="zh-HK"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; connect-src https://storage.googleapis.com; media-src blob: mediastream:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net https://unpkg.com; connect-src https://storage.googleapis.com https://cdn.jsdelivr.net https://huggingface.co https://*.hf.co https://*.huggingface.co; media-src blob: mediastream:">
 <title>MotoGuard · 鏡頭實驗室</title>
 <style>
 *{box-sizing:border-box}body{margin:auto;background:#08141b;color:#edf6fa;font:16px/1.55 system-ui;max-width:850px;padding:20px 16px}header,nav,section{display:flex;align-items:center;gap:9px}header{justify-content:space-between}strong{font-size:24px;letter-spacing:-1px}i,output,b{color:#68edce;font-style:normal}small,footer{color:#aac0cb;font-size:14px}p{color:#ffd088}main{background:#11252e;border-radius:18px;overflow:hidden}figure{margin:0;position:relative;display:grid;place-items:center;min-height:205px;background:radial-gradient(#153644,#091920)}canvas{width:100%;max-height:55dvh;object-fit:contain;display:block}#hint{position:absolute;text-align:center}section{padding:15px;justify-content:space-around;text-align:center}b{display:block;font:600 22px monospace}nav{margin:14px 0;flex-wrap:wrap}button{border:0;border-radius:11px;padding:14px 8px;background:#203b48;color:white;font:bold 16px system-ui;flex:1;min-width:72px}#go{background:#68edce;color:#06211c;flex:2}button:disabled{opacity:.45}output{display:block;margin:14px 0}footer{margin-top:18px}body.wide{max-width:none;padding:5px}body.wide canvas{max-height:74dvh}body.wide header,body.wide footer{display:none}body.wide p{margin:3px}video{position:absolute;width:1px;height:1px;opacity:0}
 button[aria-pressed=true]{background:#68edce;color:#08141b}#desc{display:block;margin-bottom:10px}p{margin:8px 0}canvas{max-height:45dvh}body.wide p{display:block}
 </style>
-<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　03</small></header>
+<header><strong>Moto<i>Guard</i></strong><small>鏡頭測試　04</small></header>
 <p>只限停車測試 · 無危險預警，請勿用於駕駛</p>
+<label>模型 <select id="engine" style="font-size:16px;padding:8px;border-radius:8px"><option value="ssd">COCO-SSD</option><option value="y">YOLOv10n 測試</option></select></label>
+<label style="display:block;margin-top:8px">標準模式門檻 <input id="sense" type="range" min="25" max="70" value="42" style="width:34%"> <span id="level">42%</span></label><small>調低可能增加誤認。極速加 6 個百分點，分區加 4 個百分點。</small>
 <nav aria-label="分析模式"><button id="detail">高精度</button><button id="normal">標準</button><button id="fast">極速</button></nav><small id="desc"></small><main><figure><video muted playsinline id="cam"></video><canvas width="640" height="360"></canvas><div id="hint">＋<br>按下方按鈕開啟鏡頭</div></figure>
 <section><div><b id="fps">—</b>分析 FPS</div><div><b id="ms">—</b>每格分析 ms</div><div><b id="num">—</b>本格目標</div></section></main>
 <nav><button id="go">開啟後置鏡頭</button><button id="flip">轉前置</button><button id="full">放大</button></nav>
 <button hidden id="retry">重載頁面再試</button><output aria-live="polite">等候啟動</output>
 <small>實線為今格識別，虛線代表分析時距上次識別不超過 0.35 秒，畫面停頓時標記亦會停留。百分比為模型分數。編號可能因遮擋而改變。</small>
-<footer>三種模式共用同一模型，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
+<footer>可切換模型。YOLOv10n 另從 Hugging Face 載入，運算可能較慢，名稱代表運算設定，效果需實測。支援汽車、貨車、巴士、電單車、單車及行人。未見框仍可能有車。首次需連網由 jsDelivr 或 unpkg 及 Google Storage 載入 TensorFlow.js 和 COCO-SSD。影像在瀏覽器分析，本站不錄影、不上傳畫面。切到背景會停止鏡頭。</footer>
 <script>
 const $=s=>document.querySelector(s),v=$('video'),c=$('canvas'),g=c.getContext('2d'),go=$('#go'),flip=$('#flip'),out=$('output')
 const names={car:'汽車',truck:'貨車',bus:'巴士',person:'行人',motorcycle:'電單車',bicycle:'單車'}
@@ -46,7 +48,7 @@ function choose(m){
 }
 for(let m in modes)$('#'+m).onclick=()=>choose(m)
 async function scan(net,w,h,m,valid){
- if(m==='normal')return net.detect(c,20,.42)
+ if(m==='normal')return net.detect(c,20,threshold(.42))
  function crop(x,y,W,H,size){
  tile.width=Math.round(W*size/Math.max(W,H));tile.height=Math.round(H*size/Math.max(W,H))
  tg.drawImage(c,x,y,W,H,0,0,tile.width,tile.height)
@@ -54,13 +56,13 @@ async function scan(net,w,h,m,valid){
  }
  if(m==='fast'){
  let map=crop(0,0,w,h,Math.min(384,Math.max(w,h)))
- return (await net.detect(tile,8,.48)).map(r=>({...r,bbox:map(r.bbox)}))
+ return (await net.detect(tile,8,threshold(.48))).map(r=>({...r,bbox:map(r.bbox)}))
  }
- let all=await net.detect(c,20,.42)
+ let all=await net.detect(c,20,threshold(.42))
  for(let x of [0,.4*w])for(let y of [0,.4*h]){
  if(!valid())return []
  let map=crop(x,y,.6*w,.6*h,512)
- for(let r of await net.detect(tile,12,.46)){
+ for(let r of await net.detect(tile,12,threshold(.46))){
  let [a,b,d,e]=r.bbox
  if((x&&a<2)||(y&&b<2)||(!x&&a+d>tile.width-2)||(!y&&b+e>tile.height-2))continue
  all.push({...r,bbox:map(r.bbox)})
@@ -75,6 +77,46 @@ async function scan(net,w,h,m,valid){
 }
 let active=false,token=0,side='environment',loading,busy=false,stamp=0,n=0,prev=-1
 choose(mode)
+const engine=$('#engine'),sense=$('#sense')
+let yoload
+function threshold(base){return Math.max(.15,base+(Number(sense.value)-42)/100)}
+sense.oninput=()=>{$('#level').textContent=sense.value+'%';choose(mode)}
+engine.onchange=()=>{let was=active;stop('已切換模型');if(was)start()}
+async function yload(){
+ stage='1/3 載入 ONNX'
+ if(!window.ort)await library('onnxruntime-web@1.17.3/dist/ort.min.js')
+ ort.env.wasm.numThreads=1
+ ort.env.wasm.wasmPaths='https://cdn.jsdelivr.net/npm/onnxruntime-web@1.17.3/dist/'
+ stage='2/3 下載 YOLOv10n · 9.4 MB'
+ const url='https://huggingface.co/onnx-community/yolov10n/resolve/main/onnx/model.onnx'
+ let cache,data
+ try{cache=await caches.open('mg-y10-v1');data=await (await cache.match(url))?.arrayBuffer()}catch{}
+ if(!data){let r=await fetch(url);if(!r.ok)throw Error('模型 HTTP '+r.status);data=await r.arrayBuffer()}
+ if(data.byteLength!==9386116||Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)),n=>n.toString(16).padStart(2,'0')).join('')!=='a77dd863933f184a19e84361c64b788228a7c7dacc2c78939239a96ad3efca3b') {if(cache)await cache.delete(url);throw Error('模型版本不符')}
+ if(cache)cache.put(url,new Response(data)).catch(()=>{})
+ stage='3/3 啟動 YOLO · WebAssembly'
+ const session=await ort.InferenceSession.create(new Uint8Array(data),{executionProviders:['wasm']})
+ const pad=document.createElement('canvas'),ctx=pad.getContext('2d',{willReadFrequently:true}),N=640*640,input=new Float32Array(3*N)
+ pad.width=pad.height=640
+ return {detect:async (src,max,min)=>{
+ const scale=640/Math.max(src.width,src.height),w=Math.round(src.width*scale),h=Math.round(src.height*scale),x=Math.floor((640-w)/2),y=Math.floor((640-h)/2)
+ ctx.fillStyle='#727272';ctx.fillRect(0,0,640,640);ctx.drawImage(src,x,y,w,h)
+ const d=ctx.getImageData(0,0,640,640).data
+ for(let i=0;i<N;i++){input[i]=d[i*4]/255;input[N+i]=d[i*4+1]/255;input[N*2+i]=d[i*4+2]/255}
+ let r=await session.run({images:new ort.Tensor('float32',input,[1,3,640,640])})
+ return decode(r.output0.data,x,y,w,h,scale,max,min)
+ }}
+}
+function decode(d,x,y,w,h,scale,max,min){
+ const labels=['person','bicycle','car','motorcycle',null,'bus',null,'truck'],rows=[]
+ for(let i=0;i<d.length&&rows.length<max;i+=6){
+ let name=labels[d[i+5]],score=d[i+4]
+ if(!name||score<min)continue
+ let a=Math.max(0,d[i]-x),b=Math.max(0,d[i+1]-y),W=Math.min(w,d[i+2]-x)-a,H=Math.min(h,d[i+3]-y)-b
+ if(W>1&&H>1)rows.push({class:name,score,bbox:[a/scale,b/scale,W/scale,H/scale]})
+ }
+ return rows
+}
 function script(url){return new Promise((ok,no)=>{let a=document.createElement('script');a.onload=ok;a.onerror=()=>no(Error('程式下載失敗'));a.src=url;document.head.append(a)})}
 let stage='',netReady
 function limit(p,ms,label){
@@ -138,14 +180,14 @@ async function start(){
  function show(){if(key===token)out.textContent='只顯示鏡頭 · '+stage+' · '+Math.floor((Date.now()-begin)/1000)+' 秒'}
  let timer=setInterval(show,500)
  try{
- net=await (loading??=limit(load(),105000,'AI 啟動').catch(e=>{loading=null;throw e}))
+ net=engine.value==="y"?await (yoload??=limit(yload(),90000,"YOLO").catch(e=>{yoload=null;throw e})):await (loading??=limit(load(),105000,'AI 啟動').catch(e=>{loading=null;throw e}))
  }catch(e){
- if(key===token){out.textContent='只顯示鏡頭 · '+stage+' 失敗 · '+e.message;$('#retry').hidden=false}
+ if(key===token){out.textContent='只顯示鏡頭 · '+stage+' 失敗 · '+e.message+(engine.value==='y'?' · 可切回 COCO-SSD':'');$('#retry').hidden=false}
  return
  }finally{clearInterval(timer)}
  if(key!==token)return
  v.removeAttribute('style');c.style.display=''
- out.textContent=(side==='environment'?'後置':'前置')+'鏡頭 · '+tf.getBackend();stamp=performance.now()
+ out.textContent=(side==='environment'?'後置':'前置')+'鏡頭 · '+(engine.value==='y'?'YOLOv10n / WASM':'COCO-SSD / '+tf.getBackend());stamp=performance.now()
  async function frame(){
  if(key!==token)return
  if(!busy&&v.readyState>=2&&v.videoWidth&&prev!==v.currentTime){
